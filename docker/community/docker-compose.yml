@@ -2,7 +2,7 @@ name: novu
 services:
   redis:
     image: "redis:alpine"
-    container_name: redis
+    container_name: novu-redis
     restart: unless-stopped
     logging:
       driver: "json-file" # Enabled json-file logging with limits for consistency
@@ -47,12 +47,44 @@ services:
       retries: 5
       start_period: 20s
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: novu-clickhouse
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    environment:
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - ./clickhouse-listen.xml:/etc/clickhouse-server/config.d/zz-listen-ipv4.xml:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test:
+        ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
   api:
     image: "ghcr.io/novuhq/novu/api:3.17.0"
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      clickhouse:
         condition: service_healthy
     container_name: api
     restart: unless-stopped
@@ -66,6 +98,9 @@ services:
       API_ROOT_URL: ${API_ROOT_URL}
       PORT: ${API_PORT}
       FRONT_BASE_URL: ${FRONT_BASE_URL}
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       MONGO_URL: ${MONGO_URL}
       MONGO_MIN_POOL_SIZE: ${MONGO_MIN_POOL_SIZE}
       MONGO_MAX_POOL_SIZE: ${MONGO_MAX_POOL_SIZE}
@@ -115,6 +150,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      clickhouse:
+        condition: service_healthy
     container_name: worker
     restart: unless-stopped
     logging:
@@ -125,6 +162,9 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV}
       PORT: ${WORKER_PORT:-3004}
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       MONGO_URL: ${MONGO_URL}
       MONGO_MIN_POOL_SIZE: ${MONGO_MIN_POOL_SIZE}
       MONGO_MAX_POOL_SIZE: ${MONGO_MAX_POOL_SIZE}
@@ -234,3 +274,4 @@ services:
 
 volumes:
   mongodb: ~
+  clickhouse: ~

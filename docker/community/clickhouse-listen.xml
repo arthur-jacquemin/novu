@@ -1,0 +1,5 @@
+<clickhouse>
+    <!-- VM has IPv6 disabled; default config listens on :: only and fails to bind.
+         Add an IPv4 listener so HTTP(8123)/native(9000) bind successfully. -->
+    <listen_host>0.0.0.0</listen_host>
+</clickhouse>
